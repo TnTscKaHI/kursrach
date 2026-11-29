@@ -1,0 +1,12 @@
+.gradle/
+.gradle-local/
+.gradle-user/
+**/.gradle-*/
+build/
+**/build/
+.idea/
+local.properties
+*.hprof
+__pycache__/
+*.pyc
+backend/silver_navigator.db
