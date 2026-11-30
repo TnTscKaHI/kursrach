@@ -12,6 +12,7 @@ import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,11 +24,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
@@ -41,17 +47,52 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
-private val Ink = Color(0xFF102A43)
-private val Blue = Color(0xFF075985)
-private val Paper = Color(0xFFF4F1EB)
-private val Mist = Color(0xFFE5EEF4)
-private val SecondaryInk = Color(0xFF2F4858)
+private val LightInk = Color(0xFF102A43)
+private val LightBlue = Color(0xFF075985)
+private val LightPaper = Color(0xFFF3F8FC)
+private val LightMist = Color(0xFFE5F1F7)
+private val LightSecondaryInk = Color(0xFF2F4858)
+private var Ink by mutableStateOf(LightInk)
+private var Blue by mutableStateOf(LightBlue)
+private var Paper by mutableStateOf(LightPaper)
+private var Mist by mutableStateOf(LightMist)
+private var SecondaryInk by mutableStateOf(LightSecondaryInk)
+private var SurfaceColor by mutableStateOf(Color.White)
 private const val CHANNEL = "silver_navigator_reminders"
+
+private fun applyPalette(dark: Boolean, highContrast: Boolean) {
+    when {
+        dark -> {
+            Ink = Color(0xFFF5FAFF)
+            Blue = Color(0xFF8AD8F3)
+            Paper = Color(0xFF0E1B26)
+            Mist = Color(0xFF203849)
+            SecondaryInk = Color(0xFFC4D5DE)
+            SurfaceColor = Color(0xFF162936)
+        }
+        highContrast -> {
+            Ink = Color.Black
+            Blue = Color(0xFF004B6B)
+            Paper = Color.White
+            Mist = Color(0xFFEAF5FB)
+            SecondaryInk = Color(0xFF1B1B1B)
+            SurfaceColor = Color.White
+        }
+        else -> {
+            Ink = LightInk
+            Blue = LightBlue
+            Paper = LightPaper
+            Mist = LightMist
+            SecondaryInk = LightSecondaryInk
+            SurfaceColor = Color.White
+        }
+    }
+}
 
 private enum class Screen(val title: String) {
     LOGIN("Вход"), REGISTER("Регистрация"), HOME("Главная"),
     PROFILE("Личный кабинет"), EKP("Возможности ЕКП"),
-    ASSISTANT("ИИ-ассистент"), REMINDERS("Напоминания")
+    ASSISTANT("ИИ-ассистент"), REMINDERS("Напоминания"), ACCESSIBILITY("Доступность")
 }
 private data class Message(val text: String, val mine: Boolean)
 private data class Reminder(val id: Int, val title: String, val place: String, val dateTime: String, val timestamp: Long, val notify: Boolean)
@@ -98,6 +139,9 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
     var fullName by remember { mutableStateOf(prefs.getString("name", "Анна Петрова") ?: "Анна Петрова") }
     var email by remember { mutableStateOf(prefs.getString("email", "") ?: "") }
     var birthDate by remember { mutableStateOf(prefs.getString("birth", "") ?: "") }
+    var darkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
+    var highContrast by remember { mutableStateOf(prefs.getBoolean("high_contrast", false)) }
+    var largeText by remember { mutableStateOf(prefs.getBoolean("large_text", false)) }
     var recommendations by remember { mutableStateOf<List<Recommendation>>(emptyList()) }
     var recommendationsLoading by remember { mutableStateOf(false) }
     var startupError by remember { mutableStateOf<String?>(null) }
@@ -105,6 +149,8 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
     val reminders = remember { mutableStateListOf(Reminder(1, "Приём в поликлинике", "Городская поликлиника № 12", "28.11.2026, 10:30", 0, true)) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+
+    SideEffect { applyPalette(darkMode, highContrast) }
 
     LaunchedEffect(Unit) {
         if (restoringSession) {
@@ -137,7 +183,14 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
         }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Paper, surface = Color.White, onBackground = Ink, onSurface = Ink, onSurfaceVariant = SecondaryInk, outline = SecondaryInk),
+    val baseDensity = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * if (largeText) 1.18f else 1f)) {
+    val appColors = if (darkMode) {
+        darkColorScheme(primary = Blue, background = Paper, surface = SurfaceColor, onPrimary = LightInk, onBackground = Ink, onSurface = Ink, onSurfaceVariant = SecondaryInk, outline = SecondaryInk)
+    } else {
+        lightColorScheme(primary = Blue, background = Paper, surface = SurfaceColor, onPrimary = Color.White, onBackground = Ink, onSurface = Ink, onSurfaceVariant = SecondaryInk, outline = SecondaryInk)
+    }
+    MaterialTheme(colorScheme = appColors,
         typography = Typography(bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 18.sp), bodyMedium = androidx.compose.ui.text.TextStyle(fontSize = 17.sp),
             titleLarge = androidx.compose.ui.text.TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold))) {
         if (restoringSession) {
@@ -175,7 +228,7 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
             ModalNavigationDrawer(drawerState = drawer, drawerContent = {
                 ModalDrawerSheet(drawerContainerColor = Paper) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Default.Home, "Серебряный навигатор", tint = Blue, modifier = Modifier.size(48.dp))
+                        Image(painterResource(ru.silver.navigator.R.drawable.silver_navigator_icon), "Логотип Серебряного навигатора", contentScale = ContentScale.Fit, modifier = Modifier.size(52.dp))
                         Text("Серебряный", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         Text("навигатор", color = Blue, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         Text(fullName, color = Ink, fontSize = 18.sp)
@@ -202,6 +255,12 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
                         Screen.PROFILE -> Profile(Modifier.padding(padding), fullName, email, birthDate) { screen = Screen.EKP }
                         Screen.EKP -> Ekp(Modifier.padding(padding))
                         Screen.ASSISTANT -> Assistant(Modifier.padding(padding), api, userId, snackbarHostState)
+                        Screen.ACCESSIBILITY -> AccessibilitySettings(Modifier.padding(padding), darkMode, highContrast, largeText) { dark, contrast, large ->
+                            darkMode = dark
+                            highContrast = contrast
+                            largeText = large
+                            prefs.edit().putBoolean("dark_mode", dark).putBoolean("high_contrast", contrast).putBoolean("large_text", large).apply()
+                        }
                         Screen.REMINDERS -> Reminders(Modifier.padding(padding), reminders) { item ->
                             scope.launch {
                                 try {
@@ -223,10 +282,11 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
             }
         }
     }
+    }
 }
 private fun drawerIcon(s: Screen) = when (s) {
     Screen.HOME -> Icons.Default.Home; Screen.PROFILE -> Icons.Default.AccountCircle; Screen.EKP -> Icons.Default.CreditCard
-    Screen.ASSISTANT -> Icons.Default.Language; Screen.REMINDERS -> Icons.Default.Alarm; else -> Icons.Default.Info
+    Screen.ASSISTANT -> Icons.Default.Language; Screen.REMINDERS -> Icons.Default.Alarm; Screen.ACCESSIBILITY -> Icons.Default.Accessibility; else -> Icons.Default.Info
 }
 
 @Composable private fun Auth(register: Boolean, initialEmail: String, serverError: String?, submit: suspend (String, String, String, String, Boolean) -> String?, switch: () -> Unit) {
@@ -238,7 +298,7 @@ private fun drawerIcon(s: Screen) = when (s) {
     Surface(Modifier.fillMaxSize(), color = Paper) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Spacer(Modifier.height(28.dp)); Icon(Icons.Default.Home, "Логотип", tint = Blue, modifier = Modifier.size(70.dp))
+                Spacer(Modifier.height(28.dp)); Image(painterResource(ru.silver.navigator.R.drawable.silver_navigator_icon), "Логотип Серебряного навигатора", contentScale = ContentScale.Fit, modifier = Modifier.size(78.dp))
                 Text("Серебряный", color = Ink, fontSize = 31.sp, fontWeight = FontWeight.Bold); Text("навигатор", color = Blue, fontSize = 31.sp, fontWeight = FontWeight.Bold)
                 Text("Помощник по льготам и услугам Санкт-Петербурга", color = Ink, fontSize = 17.sp)
                 Text(if (register) "Создание аккаунта" else "С возвращением!", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
@@ -272,6 +332,7 @@ private fun drawerIcon(s: Screen) = when (s) {
                     Text(if (loading) "Подождите..." else if (register) "Создать аккаунт" else "Войти", fontSize = 19.sp)
                 }
                 TextButton(onClick = switch) { Text(if (register) "Уже есть аккаунт" else "Зарегистрироваться", color = Blue, fontSize = 17.sp) }
+                Image(painterResource(ru.silver.navigator.R.drawable.spb_skyline), "Силуэт Санкт-Петербурга", contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().height(92.dp).alpha(0.48f))
             }
         }
     }
@@ -301,6 +362,46 @@ private fun drawerIcon(s: Screen) = when (s) {
         Button(open, colors = ButtonDefaults.buttonColors(containerColor = Blue), modifier = Modifier.fillMaxWidth().height(54.dp)) { Icon(Icons.Default.CreditCard, ""); Spacer(Modifier.width(10.dp)); Text("Возможности моей ЕКП", fontSize = 18.sp) }
     }
 }
+
+@Composable private fun AccessibilitySettings(
+    modifier: Modifier,
+    darkMode: Boolean,
+    highContrast: Boolean,
+    largeText: Boolean,
+    onChange: (Boolean, Boolean, Boolean) -> Unit
+) {
+    LazyColumn(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("Доступность", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Настройте приложение под свои потребности. Изменения сохраняются автоматически.", color = Ink, modifier = Modifier.padding(top = 5.dp))
+        }
+        item { AccessibilityToggle("Тёмная тема", "Снижает яркость экрана и помогает при чувствительности к свету.", darkMode) { onChange(it, highContrast, largeText) } }
+        item { AccessibilityToggle("Высокий контраст", "Использует чёрный текст и более заметные границы элементов.", highContrast) { onChange(darkMode, it, largeText) } }
+        item { AccessibilityToggle("Крупный текст", "Увеличивает размер текста интерфейса.", largeText) { onChange(darkMode, highContrast, it) } }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = SurfaceColor), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Поддержка управления", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Все кнопки имеют подписи для TalkBack. Голосовой ввод доступен в ИИ-ассистенте.", color = Ink)
+                    Text("Для системного увеличения используйте настройки Android.", color = SecondaryInk, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun AccessibilityToggle(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = SurfaceColor), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(description, color = SecondaryInk, fontSize = 15.sp)
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.semantics { contentDescription = title })
+        }
+    }
+}
+
 @Composable private fun Ekp(modifier: Modifier) {
     val data = listOf(
         Capability("Платёжное приложение", "Оплата покупок и получение пенсий, пособий и других выплат.", Icons.Default.CreditCard),
@@ -419,7 +520,7 @@ private fun drawerIcon(s: Screen) = when (s) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
-                    Surface(color = if (message.mine) Mist else Color.White, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth(.88f)) {
+                    Surface(color = if (message.mine) Mist else SurfaceColor, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth(.88f)) {
                         Text(message.text, color = Ink, modifier = Modifier.padding(14.dp), fontSize = 17.sp)
                     }
                 }
