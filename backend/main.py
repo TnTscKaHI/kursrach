@@ -1,4 +1,5 @@
 from datetime import date, datetime
+import base64
 import hashlib
 import secrets
 import sqlite3
@@ -6,7 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 try:
     from backend.chat_model import answer as generate_chat_answer
@@ -46,6 +47,12 @@ def db():
         )"""
     )
     connection.execute(
+        """CREATE TABLE IF NOT EXISTS user_avatars (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id),
+            image TEXT NOT NULL
+        )"""
+    )
+    connection.execute(
         """CREATE TABLE IF NOT EXISTS assistant_messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
@@ -69,11 +76,45 @@ def db():
     return connection
 
 
-class UserRegistration(BaseModel):
+class ProfileDetails(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
     birth_date: date
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def strip_name(cls, name):
+        return name.strip() if isinstance(name, str) else name
+
+    @field_validator("birth_date")
+    @classmethod
+    def check_birth_date(cls, birth_date: date) -> date:
+        if birth_date > date.today():
+            raise ValueError("Дата рождения не может быть в будущем")
+        return birth_date
+
+
+class UserRegistration(ProfileDetails):
     password: str = Field(min_length=8, max_length=128)
+
+
+class ProfileUpdate(ProfileDetails):
+    current_email: EmailStr
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str | None = Field(default=None, min_length=8, max_length=128)
+    avatar: str | None = Field(default=None, max_length=240_000)
+
+    @field_validator("avatar")
+    @classmethod
+    def check_avatar(cls, avatar: str | None) -> str | None:
+        if avatar:
+            try:
+                image = base64.b64decode(avatar, validate=True)
+            except ValueError as error:
+                raise ValueError("Не удалось прочитать изображение") from error
+            if not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
+                raise ValueError("Изображение должно быть в формате JPEG")
+        return avatar
 
 
 class LoginRequest(BaseModel):
@@ -100,6 +141,16 @@ def password_hash(password: str, salt: str) -> str:
     ).hex()
 
 
+def user_profile(connection: sqlite3.Connection, user_id: int) -> dict:
+    row = connection.execute(
+        """SELECT users.id, email, full_name, birth_date, image AS avatar
+           FROM users LEFT JOIN user_avatars ON users.id = user_avatars.user_id
+           WHERE users.id = ?""",
+        (user_id,),
+    ).fetchone()
+    return dict(row)
+
+
 @app.post("/api/auth/register")
 def register(user: UserRegistration):
     salt = secrets.token_hex(16)
@@ -110,31 +161,75 @@ def register(user: UserRegistration):
                VALUES (?, ?, ?, ?, ?, ?)""",
             (
                 str(user.email).lower(),
-                user.full_name.strip(),
+                user.full_name,
                 user.birth_date.isoformat(),
                 password_hash(user.password, salt),
                 salt,
                 datetime.now().isoformat(),
             ),
         )
+        profile = user_profile(connection, cursor.lastrowid)
         connection.commit()
     except sqlite3.IntegrityError as error:
         raise HTTPException(409, "Пользователь с такой почтой уже зарегистрирован") from error
     finally:
         connection.close()
-    return {"id": cursor.lastrowid, "email": str(user.email).lower(), "full_name": user.full_name.strip(), "birth_date": user.birth_date}
+    return profile
 
 
 @app.post("/api/auth/login")
 def login(request: LoginRequest):
     connection = db()
-    user = connection.execute(
-        "SELECT * FROM users WHERE email = ?", (str(request.email).lower(),)
-    ).fetchone()
-    connection.close()
-    if not user or password_hash(request.password, user["salt"]) != user["password_hash"]:
-        raise HTTPException(401, "Неверная почта или пароль")
-    return {"id": user["id"], "email": user["email"], "full_name": user["full_name"], "birth_date": user["birth_date"]}
+    try:
+        user = connection.execute(
+            "SELECT id, salt, password_hash FROM users WHERE email = ?", (str(request.email).lower(),)
+        ).fetchone()
+        if not user or not secrets.compare_digest(password_hash(request.password, user["salt"]), user["password_hash"]):
+            raise HTTPException(401, "Неверная почта или пароль")
+        return user_profile(connection, user["id"])
+    finally:
+        connection.close()
+
+
+@app.put("/api/users/{user_id}/profile")
+def update_profile(user_id: int, update: ProfileUpdate):
+    connection = db()
+    try:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = connection.execute(
+                "SELECT salt, password_hash FROM users WHERE id = ? AND email = ?",
+                (user_id, str(update.current_email).lower()),
+            ).fetchone()
+            if not user or not secrets.compare_digest(
+                password_hash(update.current_password, user["salt"]), user["password_hash"]
+            ):
+                raise HTTPException(401, "Неверный текущий пароль")
+
+            salt = user["salt"]
+            hashed_password = user["password_hash"]
+            if update.new_password is not None:
+                salt = secrets.token_hex(16)
+                hashed_password = password_hash(update.new_password, salt)
+
+            connection.execute(
+                """UPDATE users SET email = ?, full_name = ?, birth_date = ?, salt = ?, password_hash = ?
+                   WHERE id = ?""",
+                (str(update.email).lower(), update.full_name, update.birth_date.isoformat(), salt, hashed_password, user_id),
+            )
+            if update.avatar == "":
+                connection.execute("DELETE FROM user_avatars WHERE user_id = ?", (user_id,))
+            elif update.avatar is not None:
+                connection.execute(
+                    """INSERT INTO user_avatars (user_id, image) VALUES (?, ?)
+                       ON CONFLICT(user_id) DO UPDATE SET image = excluded.image""",
+                    (user_id, update.avatar),
+                )
+            return user_profile(connection, user_id)
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(409, "Пользователь с такой почтой уже зарегистрирован") from error
+    finally:
+        connection.close()
 
 
 @app.get("/api/recommendations")

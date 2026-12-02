@@ -9,97 +9,170 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
 import ru.silver.navigator.BuildConfig
 import ru.silver.navigator.network.ApiException
 import ru.silver.navigator.network.ApiService
+import ru.silver.navigator.network.AuthUser
+import ru.silver.navigator.network.ProfileUpdate
 import ru.silver.navigator.network.Recommendation
+import ru.silver.navigator.network.ReminderPayload
+import ru.silver.navigator.network.SavedReminder
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
 
-private val LightInk = Color(0xFF102A43)
-private val LightBlue = Color(0xFF075985)
-private val LightPaper = Color(0xFFF3F8FC)
-private val LightMist = Color(0xFFE5F1F7)
+private val LightInk = Color(0xFF0B213B)
+private val LightBlue = Color(0xFF124A6D)
+private val LightPaper = Color(0xFFF2F6FB)
+private val LightMist = Color(0xFFD8EAF9)
 private val LightSecondaryInk = Color(0xFF2F4858)
-private var Ink by mutableStateOf(LightInk)
-private var Blue by mutableStateOf(LightBlue)
-private var Paper by mutableStateOf(LightPaper)
-private var Mist by mutableStateOf(LightMist)
-private var SecondaryInk by mutableStateOf(LightSecondaryInk)
-private var SurfaceColor by mutableStateOf(Color.White)
+private val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
+private val Blue @Composable get() = MaterialTheme.colorScheme.primary
+private val Paper @Composable get() = MaterialTheme.colorScheme.background
+private val Mist @Composable get() = MaterialTheme.colorScheme.secondaryContainer
+private val SecondaryInk @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+private val SurfaceColor @Composable get() = MaterialTheme.colorScheme.surface
 private const val CHANNEL = "silver_navigator_reminders"
 
-private fun applyPalette(dark: Boolean, highContrast: Boolean) {
-    when {
-        dark -> {
-            Ink = Color(0xFFF5FAFF)
-            Blue = Color(0xFF8AD8F3)
-            Paper = Color(0xFF0E1B26)
-            Mist = Color(0xFF203849)
-            SecondaryInk = Color(0xFFC4D5DE)
-            SurfaceColor = Color(0xFF162936)
-        }
-        highContrast -> {
-            Ink = Color.Black
-            Blue = Color(0xFF004B6B)
-            Paper = Color.White
-            Mist = Color(0xFFEAF5FB)
-            SecondaryInk = Color(0xFF1B1B1B)
-            SurfaceColor = Color.White
-        }
-        else -> {
-            Ink = LightInk
-            Blue = LightBlue
-            Paper = LightPaper
-            Mist = LightMist
-            SecondaryInk = LightSecondaryInk
-            SurfaceColor = Color.White
-        }
+private fun appColorScheme(dark: Boolean, highContrast: Boolean): ColorScheme {
+    val ink = when {
+        dark && highContrast -> Color.White
+        dark -> Color(0xFFF5FAFF)
+        highContrast -> Color.Black
+        else -> LightInk
     }
+    val primary = when {
+        dark && highContrast -> Color(0xFFB4ECFF)
+        dark -> Color(0xFF8AD8F3)
+        highContrast -> Color(0xFF004B6B)
+        else -> LightBlue
+    }
+    val background = when {
+        dark && highContrast -> Color.Black
+        dark -> Color(0xFF0E1B26)
+        highContrast -> Color.White
+        else -> LightPaper
+    }
+    val surface = when {
+        dark && highContrast -> Color(0xFF111111)
+        dark -> Color(0xFF162936)
+        else -> Color.White
+    }
+    val container = when {
+        dark && highContrast -> Color(0xFF252525)
+        dark -> Color(0xFF203849)
+        highContrast -> Color(0xFFEAF5FB)
+        else -> LightMist
+    }
+    val secondaryInk = when {
+        highContrast -> ink
+        dark -> Color(0xFFC4D5DE)
+        else -> LightSecondaryInk
+    }
+    val defaults = if (dark) darkColorScheme() else lightColorScheme()
+    return defaults.copy(
+        primary = primary,
+        onPrimary = if (dark) LightInk else Color.White,
+        background = background,
+        onBackground = ink,
+        surface = surface,
+        onSurface = ink,
+        surfaceVariant = container,
+        onSurfaceVariant = secondaryInk,
+        surfaceContainerHigh = surface,
+        surfaceContainerHighest = container,
+        secondaryContainer = container,
+        onSecondaryContainer = ink,
+        outline = secondaryInk,
+        outlineVariant = when {
+            highContrast -> secondaryInk
+            dark -> Color(0xFF365161)
+            else -> Color(0xFFDCE6EF)
+        }
+    )
 }
 
 private enum class Screen(val title: String) {
     LOGIN("Вход"), REGISTER("Регистрация"), HOME("Главная"),
     PROFILE("Личный кабинет"), EKP("Возможности ЕКП"),
-    ASSISTANT("ИИ-ассистент"), REMINDERS("Напоминания"), ACCESSIBILITY("Доступность")
+    ASSISTANT("ИИ-ассистент"), REMINDERS("Мои напоминания"), ACCESSIBILITY("Настройки доступности"),
+    SILVER("Серебряный возраст"), MUSEUMS("Музеи по сертификату"), CERTIFICATE_HELP("Как оформить")
 }
 private data class Message(val text: String, val mine: Boolean)
-private data class Reminder(val id: Int, val title: String, val place: String, val dateTime: String, val timestamp: Long, val notify: Boolean)
+private data class Reminder(val id: Int, val title: String, val place: String, val startsAt: LocalDateTime, val notify: Boolean) {
+    val timestamp: Long get() = startsAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+}
+private data class ReminderDraft(val title: String = "", val place: String = "")
 private data class Capability(val title: String, val text: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private val reminderDateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu")
+private val reminderTimeFormat = DateTimeFormatter.ofPattern("HH:mm")
+private val reminderInputFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm").withResolverStyle(ResolverStyle.STRICT)
+
+private val drawerScreens = listOf(Screen.HOME, Screen.EKP, Screen.SILVER, Screen.REMINDERS, Screen.PROFILE, Screen.ACCESSIBILITY)
+
+private fun Screen.parentScreen(): Screen = when (this) {
+    Screen.MUSEUMS, Screen.CERTIFICATE_HELP -> Screen.SILVER
+    else -> Screen.HOME
+}
+
+private fun SavedReminder.toReminder(): Reminder? = try {
+    Reminder(id, title, place, LocalDateTime.parse(startsAt), notificationsEnabled)
+} catch (_: DateTimeParseException) {
+    null
+}
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(state: Bundle?) { super.onCreate(state); setContent { App() } }
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        enableEdgeToEdge()
+        setContent {
+            App { dark ->
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
+    }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
@@ -129,16 +202,17 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun App() {
+@Composable private fun App(updateSystemBars: (Boolean) -> Unit) {
     val context = LocalContext.current
     val api = remember { ApiService(BuildConfig.API_BASE_URL) }
     val prefs = remember { context.getSharedPreferences("silver_navigator", Context.MODE_PRIVATE) }
     var screen by remember { mutableStateOf(Screen.LOGIN) }
     var restoringSession by remember { mutableStateOf(prefs.getBoolean("remember", false)) }
-    var userId by remember { mutableStateOf(prefs.getInt("user_id", 0).takeIf { it > 0 }) }
+    var userId by remember { mutableStateOf(prefs.getInt("user_id", 0).takeIf { it > 0 && restoringSession }) }
     var fullName by remember { mutableStateOf(prefs.getString("name", "Анна Петрова") ?: "Анна Петрова") }
     var email by remember { mutableStateOf(prefs.getString("email", "") ?: "") }
     var birthDate by remember { mutableStateOf(prefs.getString("birth", "") ?: "") }
+    var avatar by remember { mutableStateOf(prefs.getString("avatar", null)) }
     var darkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
     var highContrast by remember { mutableStateOf(prefs.getBoolean("high_contrast", false)) }
     var largeText by remember { mutableStateOf(prefs.getBoolean("large_text", false)) }
@@ -146,11 +220,27 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
     var recommendationsLoading by remember { mutableStateOf(false) }
     var startupError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val reminders = remember { mutableStateListOf(Reminder(1, "Приём в поликлинике", "Городская поликлиника № 12", "28.11.2026, 10:30", 0, true)) }
+    val reminders = remember(userId) { mutableStateListOf<Reminder>() }
+    var reminderLoading by remember(userId) { mutableStateOf(userId != null) }
+    var reminderError by remember(userId) { mutableStateOf<String?>(null) }
+    var reminderRefresh by remember(userId) { mutableIntStateOf(0) }
+    var reminderDraft by remember(userId) { mutableStateOf<ReminderDraft?>(null) }
+    var journal by remember(userId) { mutableStateOf(userId?.let { CertificateJournal.load(prefs, it) } ?: CertificateJournal()) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    SideEffect { applyPalette(darkMode, highContrast) }
+    SideEffect { updateSystemBars(darkMode) }
+
+    fun applyProfile(user: AuthUser, remember: Boolean) {
+        userId = user.id
+        email = user.email
+        fullName = user.fullName
+        birthDate = user.birthDate
+        avatar = user.avatar
+        prefs.edit().putBoolean("remember", remember).putInt("user_id", user.id)
+            .putString("email", user.email).putString("name", user.fullName)
+            .putString("birth", user.birthDate).putString("avatar", user.avatar.takeIf { remember }).apply()
+    }
 
     LaunchedEffect(Unit) {
         if (restoringSession) {
@@ -159,14 +249,30 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
                 if (prefs.getInt("user_id", 0) > 0) {
                     userId = prefs.getInt("user_id", 0)
                     screen = Screen.HOME
-                } else {
-                    restoringSession = false
                 }
             } catch (exception: ApiException) {
-                restoringSession = false
-                prefs.edit().putBoolean("remember", false).remove("user_id").apply()
+                prefs.edit().putBoolean("remember", false).remove("user_id").remove("avatar").apply()
+                userId = null
                 startupError = "Сервер недоступен. Вход невозможен без подключения к серверу."
+            } finally {
+                restoringSession = false
             }
+        }
+    }
+
+    LaunchedEffect(userId, reminderRefresh) {
+        val id = userId ?: return@LaunchedEffect
+        reminderLoading = true
+        reminderError = null
+        try {
+            val stored = api.reminders(id).mapNotNull { it.toReminder() }
+            val locallyAdded = reminders.filter { current -> stored.none { it.id == current.id } }
+            reminders.clear()
+            reminders.addAll(stored + locallyAdded)
+        } catch (_: ApiException) {
+            reminderError = "Не удалось загрузить напоминания"
+        } finally {
+            reminderLoading = false
         }
     }
 
@@ -185,14 +291,17 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
 
     val baseDensity = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * if (largeText) 1.18f else 1f)) {
-    val appColors = if (darkMode) {
-        darkColorScheme(primary = Blue, background = Paper, surface = SurfaceColor, onPrimary = LightInk, onBackground = Ink, onSurface = Ink, onSurfaceVariant = SecondaryInk, outline = SecondaryInk)
-    } else {
-        lightColorScheme(primary = Blue, background = Paper, surface = SurfaceColor, onPrimary = Color.White, onBackground = Ink, onSurface = Ink, onSurfaceVariant = SecondaryInk, outline = SecondaryInk)
-    }
-    MaterialTheme(colorScheme = appColors,
-        typography = Typography(bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 18.sp), bodyMedium = androidx.compose.ui.text.TextStyle(fontSize = 17.sp),
-            titleLarge = androidx.compose.ui.text.TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold))) {
+    val appColors = remember(darkMode, highContrast) { appColorScheme(darkMode, highContrast) }
+    MaterialTheme(
+        colorScheme = appColors,
+        typography = Typography(
+            bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 24.sp),
+            bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
+            titleLarge = TextStyle(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+            titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+        ),
+        shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp))
+    ) {
         if (restoringSession) {
             Surface(Modifier.fillMaxSize(), color = Paper) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -208,75 +317,148 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
                 initialEmail = email,
                 serverError = startupError,
                 submit = { e, p, n, b, remember ->
-                    startupError = null
                     try {
                         val user = if (screen == Screen.REGISTER) api.register(e, n, b, p) else api.login(e, p)
-                        userId = user.id
-                        email = user.email
-                        fullName = user.fullName
-                        birthDate = user.birthDate
-                        prefs.edit().putBoolean("remember", remember).putInt("user_id", user.id).putString("email", email).putString("name", fullName).putString("birth", birthDate).apply()
+                        applyProfile(user, remember)
+                        startupError = null
                         screen = Screen.HOME
                         null
                     } catch (exception: ApiException) {
                         exception.message
                     }
                 },
-                switch = { screen = if (screen == Screen.LOGIN) Screen.REGISTER else Screen.LOGIN }
+                switch = {
+                    startupError = null
+                    screen = if (screen == Screen.LOGIN) Screen.REGISTER else Screen.LOGIN
+                }
             )
         } else {
+            BackHandler(enabled = drawer.isOpen || screen != Screen.HOME) {
+                if (drawer.isOpen) scope.launch { drawer.close() }
+                else screen = screen.parentScreen()
+            }
             ModalNavigationDrawer(drawerState = drawer, drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = Paper) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Image(painterResource(ru.silver.navigator.R.drawable.silver_navigator_icon), "Логотип Серебряного навигатора", contentScale = ContentScale.Fit, modifier = Modifier.size(52.dp))
-                        Text("Серебряный", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Text("навигатор", color = Blue, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Text(fullName, color = Ink, fontSize = 18.sp)
+                ModalDrawerSheet(drawerContainerColor = SurfaceColor) {
+                    Column(
+                        Modifier.widthIn(max = 306.dp).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        NavigatorBrand(compact = true)
+                        HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+                        drawerScreens.forEach { item ->
+                            val selected = screen == item || item == Screen.SILVER && screen.parentScreen() == Screen.SILVER
+                            NavigationDrawerItem(
+                                label = { Text(item.title, style = MaterialTheme.typography.bodyLarge) },
+                                selected = selected,
+                                onClick = { screen = item; scope.launch { drawer.close() } },
+                                icon = { Icon(drawerIcon(item), null, tint = Blue) },
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
+                        }
+                        NavigationDrawerItem(
+                            label = { Text("Выйти", style = MaterialTheme.typography.bodyLarge) },
+                            selected = false,
+                            onClick = {
+                                prefs.edit().putBoolean("remember", false).remove("user_id").remove("avatar").apply()
+                                userId = null
+                                avatar = null
+                                screen = Screen.LOGIN
+                                scope.launch { drawer.snapTo(DrawerValue.Closed) }
+                            },
+                            icon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null, tint = Blue) },
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        NavigatorSkyline(Modifier.fillMaxWidth().height(62.dp))
                     }
-                    Divider()
-                    Screen.values().drop(2).forEach { item ->
-                        NavigationDrawerItem(label = { Text(item.title) }, selected = screen == item,
-                            onClick = { screen = item; scope.launch { drawer.close() } },
-                            icon = { Icon(drawerIcon(item), item.title) }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
-                    }
-                    TextButton(onClick = { prefs.edit().putBoolean("remember", false).remove("user_id").apply(); userId = null; screen = Screen.LOGIN; scope.launch { drawer.close() } },
-                        modifier = Modifier.padding(12.dp)) { Icon(Icons.Default.ArrowBack, ""); Spacer(Modifier.width(8.dp)); Text("Выйти", color = Blue) }
                 }
             }) {
                 Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(snackbarHostState) }, topBar = {
-                    TopAppBar(title = { Text(screen.title, color = Ink) }, navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.semantics { contentDescription = "Открыть меню" }) {
-                            Icon(Icons.Default.Menu, "Открыть меню", tint = Blue)
-                        }
-                    })
+                    TopAppBar(
+                        title = { if (screen != Screen.HOME) Text(screen.title, style = MaterialTheme.typography.titleMedium) },
+                        navigationIcon = {
+                            if (screen == Screen.HOME) {
+                                IconButton(onClick = { scope.launch { drawer.open() } }) {
+                                    Icon(Icons.Default.Menu, "Открыть меню", tint = Blue)
+                                }
+                            } else {
+                                IconButton(onClick = { screen = screen.parentScreen() }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = Blue)
+                                }
+                            }
+                        },
+                        actions = {
+                            if (screen == Screen.HOME) {
+                                IconButton(onClick = { screen = Screen.REMINDERS }) {
+                                    Icon(Icons.Default.Notifications, "Мои напоминания", tint = Blue)
+                                }
+                            } else {
+                                IconButton(onClick = { scope.launch { drawer.open() } }) {
+                                    Icon(Icons.Default.Menu, "Открыть меню", tint = Blue)
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper)
+                    )
                 }) { padding ->
+                    val content = Modifier.padding(padding)
+                    val nextReminder = reminders.filter { it.timestamp >= System.currentTimeMillis() }.minByOrNull { it.startsAt }
                     when (screen) {
-                        Screen.HOME -> Dashboard(Modifier.padding(padding), fullName, recommendations, recommendationsLoading) { screen = Screen.ASSISTANT }
-                        Screen.PROFILE -> Profile(Modifier.padding(padding), fullName, email, birthDate) { screen = Screen.EKP }
-                        Screen.EKP -> Ekp(Modifier.padding(padding))
-                        Screen.ASSISTANT -> Assistant(Modifier.padding(padding), api, userId, snackbarHostState)
-                        Screen.ACCESSIBILITY -> AccessibilitySettings(Modifier.padding(padding), darkMode, highContrast, largeText) { dark, contrast, large ->
+                        Screen.HOME -> Dashboard(
+                            content, fullName, recommendations, recommendationsLoading, nextReminder,
+                            openEkp = { screen = Screen.EKP },
+                            openSilver = { screen = Screen.SILVER },
+                            openReminders = { screen = Screen.REMINDERS }
+                        )
+                        Screen.PROFILE -> Profile(
+                            content, fullName, email, birthDate, avatar,
+                            open = { screen = Screen.EKP },
+                            save = { update ->
+                                val id = userId ?: throw ApiException(message = "Войдите в аккаунт снова")
+                                val user = api.updateProfile(id, email, update)
+                                applyProfile(user, prefs.getBoolean("remember", false))
+                            }
+                        )
+                        Screen.EKP -> Ekp(content) { screen = Screen.SILVER }
+                        Screen.SILVER -> SilverAgeScreen(
+                            content, journal,
+                            save = { updated -> userId?.let { updated.save(prefs, it); journal = updated } },
+                            showMuseums = { screen = Screen.MUSEUMS },
+                            showHelp = { screen = Screen.CERTIFICATE_HELP }
+                        )
+                        Screen.MUSEUMS -> MuseumsScreen(content) { museum ->
+                            reminderDraft = ReminderDraft(museum.name, museum.address)
+                        }
+                        Screen.CERTIFICATE_HELP -> CertificateHelpScreen(content)
+                        Screen.ASSISTANT -> Assistant(content, api, userId, snackbarHostState)
+                        Screen.ACCESSIBILITY -> AccessibilitySettings(content, darkMode, highContrast, largeText) { dark, contrast, large ->
                             darkMode = dark
                             highContrast = contrast
                             largeText = large
                             prefs.edit().putBoolean("dark_mode", dark).putBoolean("high_contrast", contrast).putBoolean("large_text", large).apply()
                         }
-                        Screen.REMINDERS -> Reminders(Modifier.padding(padding), reminders) { item ->
-                            scope.launch {
-                                try {
-                                    val startsAt = runCatching {
-                                        LocalDateTime.parse(item.dateTime.replace(", ", " "), DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")).toString()
-                                    }.getOrDefault(item.dateTime)
-                                    api.createReminder(ru.silver.navigator.network.ReminderPayload(item.title, item.place, startsAt, userId, item.notify))
-                                    reminders.add(item)
-                                    scheduleReminder(context, item)
-                                } catch (exception: ApiException) {
-                                    snackbarHostState.showSnackbar(exception.message)
-                                }
-                            }
-                            if (Build.VERSION.SDK_INT >= 33 && context is Activity) context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
-                        }
+                        Screen.REMINDERS -> Reminders(
+                            content, reminders, reminderLoading, reminderError,
+                            refresh = { reminderRefresh++ },
+                            add = { reminderDraft = ReminderDraft() }
+                        )
                         else -> Unit
+                    }
+                    reminderDraft?.let { draft ->
+                        ReminderDialog(draft, close = { reminderDraft = null }) { title, place, date, notify ->
+                            val id = userId ?: throw ApiException(message = "Войдите в аккаунт снова")
+                            val savedId = api.createReminder(ReminderPayload(title, place, date.toString(), id, notify))
+                            if (userId == id) {
+                                val newReminder = Reminder(savedId, title, place, date, notify)
+                                if (reminders.none { it.id == savedId }) reminders.add(newReminder)
+                                scheduleReminder(context, newReminder)
+                                if (notify && Build.VERSION.SDK_INT >= 33 && context is Activity &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    context.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
+                                }
+                                screen = Screen.REMINDERS
+                            }
+                        }
                     }
                 }
             }
@@ -286,81 +468,182 @@ private fun scheduleReminder(context: Context, reminder: Reminder) {
 }
 private fun drawerIcon(s: Screen) = when (s) {
     Screen.HOME -> Icons.Default.Home; Screen.PROFILE -> Icons.Default.AccountCircle; Screen.EKP -> Icons.Default.CreditCard
-    Screen.ASSISTANT -> Icons.Default.Language; Screen.REMINDERS -> Icons.Default.Alarm; Screen.ACCESSIBILITY -> Icons.Default.Accessibility; else -> Icons.Default.Info
+    Screen.SILVER -> Icons.Default.AccountBalance; Screen.REMINDERS -> Icons.Default.CalendarMonth
+    Screen.ACCESSIBILITY -> Icons.Default.Settings; else -> Icons.Default.Info
 }
 
 @Composable private fun Auth(register: Boolean, initialEmail: String, serverError: String?, submit: suspend (String, String, String, String, Boolean) -> String?, switch: () -> Unit) {
-    var email by remember(initialEmail) { mutableStateOf(initialEmail) }; var password by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }; var birth by remember { mutableStateOf("") }; var rememberMe by remember { mutableStateOf(true) }
+    var email by remember(initialEmail) { mutableStateOf(initialEmail) }
+    var password by remember(register) { mutableStateOf("") }
+    var repeatedPassword by remember(register) { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var birth by remember { mutableStateOf("") }
+    var rememberMe by remember { mutableStateOf(true) }
     var error by remember(serverError) { mutableStateOf(serverError.orEmpty()) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    BackHandler(enabled = register && !loading, onBack = switch)
     Surface(Modifier.fillMaxSize(), color = Paper) {
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Mist, Paper, Paper)))
+                .safeDrawingPadding().imePadding(),
+            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             item {
-                Spacer(Modifier.height(28.dp)); Image(painterResource(ru.silver.navigator.R.drawable.silver_navigator_icon), "Логотип Серебряного навигатора", contentScale = ContentScale.Fit, modifier = Modifier.size(78.dp))
-                Text("Серебряный", color = Ink, fontSize = 31.sp, fontWeight = FontWeight.Bold); Text("навигатор", color = Blue, fontSize = 31.sp, fontWeight = FontWeight.Bold)
-                Text("Помощник по льготам и услугам Санкт-Петербурга", color = Ink, fontSize = 17.sp)
-                Text(if (register) "Создание аккаунта" else "С возвращением!", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+                if (register) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(switch, enabled = !loading) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад ко входу", tint = Blue)
+                        }
+                        NavigatorHeading("Регистрация")
+                    }
+                } else {
+                    Spacer(Modifier.height(12.dp))
+                    NavigatorBrand()
+                    NavigatorSkyline(Modifier.fillMaxWidth().height(80.dp))
+                }
             }
             if (register) {
                 item { Field(name, { name = it }, "ФИО", Icons.Default.Person) }
-                item { Field(birth, { birth = it }, "Дата рождения (ДД.ММ.ГГГГ)", Icons.Default.CalendarMonth, KeyboardType.Number) }
+                item { BirthDateField(birth, { birth = it }) }
             }
-            item { Field(email, { email = it }, "Электронная почта", Icons.Default.Email, KeyboardType.Email) }
-            item { Field(password, { password = it }, "Пароль", Icons.Default.Lock, KeyboardType.Password, true) }
-            if (!register) item { Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Checkbox(rememberMe, { rememberMe = it }); Text("Запомнить меня", color = Ink) } }
             item {
-                if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), modifier = Modifier.fillMaxWidth())
-                Button(onClick = {
-                    val validationError = when {
-                        !email.contains("@") -> "Введите корректную электронную почту"
-                        register && name.isBlank() -> "Введите ФИО"
-                        register && birth.isBlank() -> "Введите дату рождения"
-                        password.length < 8 -> "Пароль должен содержать минимум 8 символов"
-                        else -> ""
+                if (register) EmailField(email, { email = it })
+                else Field(email, { email = it }, "Электронная почта", Icons.Default.Email, KeyboardType.Email)
+            }
+            item { Field(password, { password = it }, "Пароль", Icons.Default.Lock, KeyboardType.Password, true) }
+            if (register) {
+                item { Field(repeatedPassword, { repeatedPassword = it }, "Повторите пароль", Icons.Default.Lock, KeyboardType.Password, true) }
+            } else {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Checkbox(rememberMe, { rememberMe = it })
+                        Text("Запомнить меня")
                     }
-                    error = validationError
-                    if (validationError.isBlank() && !loading) {
-                        scope.launch {
-                            loading = true
-                            error = submit(email.trim(), password, name.trim(), birth.trim(), rememberMe).orEmpty()
-                            loading = false
+                }
+            }
+            item {
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth())
+                NavigatorButton(
+                    if (loading) "Подождите…" else if (register) "Создать аккаунт" else "Войти", enabled = !loading
+                ) {
+                    val parsedBirth = if (register) parseBirthDate(birth) else null
+                    error = if (register) {
+                        profileFieldsError(name, email, parsedBirth) ?: passwordError(password)
+                            ?: if (password != repeatedPassword) "Пароли не совпадают" else ""
+                    } else {
+                        when {
+                            !email.contains("@") -> "Введите корректную электронную почту"
+                            password.length < 8 -> "Пароль должен содержать минимум 8 символов"
+                            else -> ""
                         }
                     }
-                }, enabled = !loading, colors = ButtonDefaults.buttonColors(containerColor = Blue), modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text(if (loading) "Подождите..." else if (register) "Создать аккаунт" else "Войти", fontSize = 19.sp)
+                    if (error.isBlank() && !loading) {
+                        scope.launch {
+                            loading = true
+                            try {
+                                error = submit(email.trim(), password, name.trim(), parsedBirth?.toString().orEmpty(), rememberMe).orEmpty()
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
                 }
-                TextButton(onClick = switch) { Text(if (register) "Уже есть аккаунт" else "Зарегистрироваться", color = Blue, fontSize = 17.sp) }
-                Image(painterResource(ru.silver.navigator.R.drawable.spb_skyline), "Силуэт Санкт-Петербурга", contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().height(92.dp).alpha(0.48f))
+            }
+            item {
+                if (!register) HorizontalDivider(Modifier.padding(top = 4.dp))
+                TextButton(onClick = switch, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (register) "Уже есть аккаунт" else "Зарегистрироваться", fontSize = 17.sp)
+                }
+                if (register) NavigatorSkyline(Modifier.fillMaxWidth().height(74.dp))
             }
         }
     }
 }
-@Composable private fun Field(value: String, change: (String) -> Unit, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, type: KeyboardType = KeyboardType.Text, secret: Boolean = false) {
-    OutlinedTextField(value, change, label = { Text(label, color = Ink) }, leadingIcon = { Icon(icon, null, tint = Blue) },
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = type),
-        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Ink, unfocusedTextColor = Ink, focusedLabelColor = Blue, unfocusedLabelColor = SecondaryInk, focusedBorderColor = Blue, unfocusedBorderColor = SecondaryInk, cursorColor = Blue, focusedLeadingIconColor = Blue, unfocusedLeadingIconColor = SecondaryInk),
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-}
-
-@Composable private fun Dashboard(modifier: Modifier, name: String, recommendations: List<Recommendation>, loading: Boolean, open: () -> Unit) {
-    LazyColumn(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text("Здравствуйте, $name!", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold); Text("Подборка возможностей для вас", color = Ink, fontSize = 19.sp) }
-        item { Button(open, colors = ButtonDefaults.buttonColors(containerColor = Blue), modifier = Modifier.fillMaxWidth().height(56.dp)) { Icon(Icons.Default.Language, ""); Spacer(Modifier.width(10.dp)); Text("Спросить ИИ-ассистента", fontSize = 18.sp) } }
-        item { Text("Рекомендации", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-        if (loading) item { CircularProgressIndicator(color = Blue, modifier = Modifier.padding(20.dp)) }
-        if (!loading && recommendations.isEmpty()) item { Text("Рекомендации пока недоступны. Попробуйте обновить экран позже.", color = Ink) }
-        items(recommendations) { recommendation -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(recommendation.title, color = Blue, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text(recommendation.text, color = Ink); Text("Подобрано сервером рекомендаций", color = SecondaryInk, fontSize = 14.sp) } } }
+@Composable private fun Dashboard(
+    modifier: Modifier,
+    name: String,
+    recommendations: List<Recommendation>,
+    loading: Boolean,
+    nextReminder: Reminder?,
+    openEkp: () -> Unit,
+    openSilver: () -> Unit,
+    openReminders: () -> Unit
+) {
+    var details by remember { mutableStateOf<Recommendation?>(null) }
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                "Здравствуйте,\n${name.trim()}!", color = Ink, fontSize = 28.sp,
+                lineHeight = 34.sp, fontWeight = FontWeight.Bold
+            )
+        }
+        item {
+            NavigatorRow("Ваши возможности", Icons.Default.Star,
+                "Льготы и сервисы Единой карты петербуржца", CardTone.Green, openEkp)
+        }
+        item { NavigatorHeading("Рекомендуем") }
+        if (loading) item { CircularProgressIndicator(Modifier.padding(10.dp)) }
+        if (!loading && recommendations.isEmpty()) item { Text("Рекомендации пока недоступны.") }
+        items(recommendations) { recommendation ->
+            val icon = when (recommendation.kind) {
+                "transport" -> Icons.Default.DirectionsBus
+                "housing" -> Icons.Default.Home
+                "health" -> Icons.Default.LocalHospital
+                else -> Icons.Default.Star
+            }
+            NavigatorRow(recommendation.title, icon, onClick = { details = recommendation })
+        }
+        if (nextReminder != null) {
+            item {
+                NavigatorRow("Ближайшая запись", Icons.Default.CalendarMonth,
+                    nextReminder.title + "\n" + formatReminderDate(nextReminder.startsAt), CardTone.Blue, openReminders)
+            }
+        }
+        item { NavigatorButton("Открыть «Серебряный возраст»", Icons.Default.CreditCard, onClick = openSilver) }
+    }
+    details?.let { recommendation ->
+        AlertDialog(
+            onDismissRequest = { details = null }, title = { Text(recommendation.title) },
+            text = { Text(recommendation.text) },
+            confirmButton = { TextButton({ details = null }) { Text("Закрыть") } }
+        )
     }
 }
-@Composable private fun Profile(modifier: Modifier, name: String, email: String, birth: String, open: () -> Unit) {
-    Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.AccountCircle, "Профиль", tint = Blue, modifier = Modifier.size(64.dp)); Spacer(Modifier.width(14.dp)); Column { Text(name, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold); Text("Получатель рекомендаций", color = Ink) } }
-        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Контактные данные", color = Blue, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text("Почта: " + email.ifBlank { "не указана" }, color = Ink); Text("Дата рождения: " + birth.ifBlank { "не указана" }, color = Ink) } }
-        Button(open, colors = ButtonDefaults.buttonColors(containerColor = Blue), modifier = Modifier.fillMaxWidth().height(54.dp)) { Icon(Icons.Default.CreditCard, ""); Spacer(Modifier.width(10.dp)); Text("Возможности моей ЕКП", fontSize = 18.sp) }
+@Composable private fun Profile(
+    modifier: Modifier,
+    name: String,
+    email: String,
+    birth: String,
+    avatar: String?,
+    open: () -> Unit,
+    save: suspend (ProfileUpdate) -> Unit
+) {
+    var editing by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            ProfileAvatar(avatar)
+            Text(name, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        NavigatorCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Контактные данные", color = Blue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Почта: " + email.ifBlank { "не указана" }, color = Ink)
+                Text("Дата рождения: " + displayBirthDate(birth).ifBlank { "не указана" }, color = Ink)
+            }
+        }
+        OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+            Text("Редактировать профиль", fontSize = 18.sp)
+        }
+        NavigatorButton("Возможности моей ЕКП", Icons.Default.CreditCard, onClick = open)
     }
+    if (editing) ProfileEditor(name, email, birth, avatar, close = { editing = false }, save = save)
 }
 
 @Composable private fun AccessibilitySettings(
@@ -370,55 +653,64 @@ private fun drawerIcon(s: Screen) = when (s) {
     largeText: Boolean,
     onChange: (Boolean, Boolean, Boolean) -> Unit
 ) {
-    LazyColumn(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Доступность", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Настройте приложение под свои потребности. Изменения сохраняются автоматически.", color = Ink, modifier = Modifier.padding(top = 5.dp))
+            NavigatorRow("Удобство чтения", Icons.Default.Accessibility,
+                "Настройки применяются сразу и сохраняются автоматически.", CardTone.Blue)
         }
-        item { AccessibilityToggle("Тёмная тема", "Снижает яркость экрана и помогает при чувствительности к свету.", darkMode) { onChange(it, highContrast, largeText) } }
-        item { AccessibilityToggle("Высокий контраст", "Использует чёрный текст и более заметные границы элементов.", highContrast) { onChange(darkMode, it, largeText) } }
-        item { AccessibilityToggle("Крупный текст", "Увеличивает размер текста интерфейса.", largeText) { onChange(darkMode, highContrast, it) } }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceColor), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Поддержка управления", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("Все кнопки имеют подписи для TalkBack. Голосовой ввод доступен в ИИ-ассистенте.", color = Ink)
-                    Text("Для системного увеличения используйте настройки Android.", color = SecondaryInk, fontSize = 15.sp)
-                }
-            }
-        }
+        item { AccessibilityToggle("Увеличить текст", Icons.Default.FormatSize, largeText) { onChange(darkMode, highContrast, it) } }
+        item { AccessibilityToggle("Высокая контрастность", Icons.Default.Contrast, highContrast) { onChange(darkMode, it, largeText) } }
+        item { AccessibilityToggle("Тёмная тема", Icons.Default.DarkMode, darkMode) { onChange(it, highContrast, largeText) } }
+        item { NavigatorSkyline(Modifier.fillMaxWidth().height(76.dp).alpha(0.7f)) }
     }
 }
 
-@Composable private fun AccessibilityToggle(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = SurfaceColor), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(description, color = SecondaryInk, fontSize = 15.sp)
-            }
+@Composable private fun AccessibilityToggle(
+    title: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    checked: Boolean, onCheckedChange: (Boolean) -> Unit
+) {
+    NavigatorCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(horizontal = 15.dp, vertical = 7.dp).heightIn(min = 52.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = Blue)
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.semantics { contentDescription = title })
         }
     }
 }
 
-@Composable private fun Ekp(modifier: Modifier) {
+@Composable private fun Ekp(modifier: Modifier, showSilver: () -> Unit) {
+    val context = LocalContext.current
+    var details by remember { mutableStateOf<Capability?>(null) }
     val data = listOf(
-        Capability("Платёжное приложение", "Оплата покупок и получение пенсий, пособий и других выплат.", Icons.Default.CreditCard),
+        Capability("Подтверждение личности", "Идентификационные сервисы ЕКП позволяют использовать сведения, привязанные к карте.", Icons.Default.VerifiedUser),
         Capability("Оплата проезда", "Специальный тариф и запись проездных билетов в транспорте Петербурга.", Icons.Default.DirectionsBus),
+        Capability("Льготы и скидки", "Скидки и предложения партнёров, сервис «Мои льготы» и социальный калькулятор.", Icons.Default.Discount),
+        Capability("Оплата покупок и услуг", "Оплата покупок и получение пенсий, пособий и других выплат.", Icons.Default.ShoppingBag),
+        Capability("Городские сервисы", "Афиша, электронные голосования, читательский билет и другие возможности ЕКП.", Icons.Default.AccountBalance),
         Capability("Цифровое здравоохранение", "ЕКП можно предъявить в государственных медучреждениях как аналог полиса ОМС.", Icons.Default.VerifiedUser),
-        Capability("Идентификационное приложение", "ФИО, дата рождения, паспортные данные, СНИЛС, полис ОМС и фотография.", Icons.Default.Person),
-        Capability("Персональные предложения", "Скидки и предложения партнёров на основе ваших интересов.", Icons.Default.ShoppingBag),
         Capability("Электронная подпись", "Квалифицированная электронная подпись на карте для цифровых документов.", Icons.Default.VerifiedUser),
-        Capability("Скидки и бонусы", "Скидки у участников программы лояльности и баллы в магазине поощрений.", Icons.Default.ShoppingBag),
-        Capability("Социальное обеспечение", "Перевод пенсий, пособий и мер социальной поддержки на карту.", Icons.Default.Accessibility),
-        Capability("Городской диалог и афиша", "Электронные голосования и городские события Санкт-Петербурга.", Icons.Default.Language),
-        Capability("Активность и сертификаты", "Мониторинг шагов, социальные сертификаты, читательский билет и льготные услуги.", Icons.Default.Event)
+        Capability("Активность и сертификаты", "Мониторинг шагов, социальные сертификаты и льготные услуги.", Icons.Default.Event)
     )
-    LazyColumn(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Возможности Единой карты петербуржца", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold); Text("Банковские, транспортные, социальные и городские сервисы.", color = Ink) }
-        items(data) { c -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) { Icon(c.icon, c.title, tint = Blue, modifier = Modifier.size(31.dp)); Spacer(Modifier.width(14.dp)); Column { Text(c.title, color = Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text(c.text, color = Ink) } } } }
-        item { Text("Источник: ekp.spb.ru/capabilities", color = Color(0xFF4B6475), fontSize = 14.sp) }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { EkpArtwork() }
+        item { NavigatorRow("Серебряный возраст", Icons.Default.AccountBalance, "Сертификат на посещение музеев", CardTone.Blue, showSilver) }
+        items(data) { capability -> NavigatorRow(capability.title, capability.icon, onClick = { details = capability }) }
+        item {
+            Text("Доступность функций зависит от подключённых сервисов и статуса карты.", color = SecondaryInk)
+            Spacer(Modifier.height(8.dp))
+            NavigatorButton("Подробнее о карте", Icons.AutoMirrored.Filled.OpenInNew) {
+                openNavigatorLink(context, "https://ekp.spb.ru/capabilities")
+            }
+        }
+    }
+    details?.let { capability ->
+        AlertDialog(
+            onDismissRequest = { details = null }, title = { Text(capability.title) },
+            text = { Text(capability.text) }, confirmButton = { TextButton({ details = null }) { Text("Закрыть") } }
+        )
     }
 }
 @Composable private fun Assistant(modifier: Modifier, api: ApiService, userId: Int?, snackbarHostState: SnackbarHostState) {
@@ -516,7 +808,7 @@ private fun drawerIcon(s: Screen) = when (s) {
 
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("История обращений", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        if (recognizerError != null) Text(recognizerError.orEmpty(), color = Color(0xFF9B1C1C), fontSize = 15.sp)
+        if (recognizerError != null) Text(recognizerError.orEmpty(), color = MaterialTheme.colorScheme.error, fontSize = 15.sp)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
@@ -535,25 +827,127 @@ private fun drawerIcon(s: Screen) = when (s) {
                 modifier = Modifier.weight(1f),
                 maxLines = 3,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Ink, unfocusedTextColor = Ink, focusedLabelColor = Blue, unfocusedLabelColor = SecondaryInk, focusedBorderColor = Blue, unfocusedBorderColor = SecondaryInk, cursorColor = Blue),
-                trailingIcon = { IconButton(onClick = { startVoiceInput() }, modifier = Modifier.semantics { contentDescription = "Говорить" }) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, "Голосовой ввод", tint = if (listening) Color(0xFF9B1C1C) else Blue) } }
+                trailingIcon = { IconButton(onClick = { startVoiceInput() }, modifier = Modifier.semantics { contentDescription = "Говорить" }) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, "Голосовой ввод", tint = if (listening) MaterialTheme.colorScheme.error else Blue) } }
             )
-            IconButton(onClick = { sendMessage() }, enabled = !loading, modifier = Modifier.size(56.dp).semantics { contentDescription = "Отправить вопрос" }) { Icon(Icons.Default.Send, "Отправить", tint = Blue) }
+            IconButton(onClick = { sendMessage() }, enabled = !loading, modifier = Modifier.size(56.dp).semantics { contentDescription = "Отправить вопрос" }) { Icon(Icons.AutoMirrored.Filled.Send, "Отправить", tint = Blue) }
         }
     }
 }
-@Composable private fun Reminders(modifier: Modifier, reminders: MutableList<Reminder>, add: (Reminder) -> Unit) {
-    var show by remember { mutableStateOf(false) }; var enabled by remember { mutableStateOf(true) }
-    Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Мои напоминания", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold); Text("Важные записи и визиты", color = Ink) }; Icon(Icons.Default.Notifications, "Уведомления", tint = Blue, modifier = Modifier.size(34.dp)) }
-        Card(colors = CardDefaults.cardColors(containerColor = Mist), modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Notifications, ""); Spacer(Modifier.width(8.dp)); Text("Уведомления", color = Ink, modifier = Modifier.weight(1f)); Switch(enabled, { enabled = it }) } }
-        Button({ show = true }, colors = ButtonDefaults.buttonColors(containerColor = Blue), modifier = Modifier.fillMaxWidth().height(54.dp)) { Icon(Icons.Default.CalendarMonth, ""); Spacer(Modifier.width(8.dp)); Text("Добавить запись", fontSize = 18.sp) }
-        reminders.forEach { r -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) { Icon(Icons.Default.Event, "Запись", tint = Blue, modifier = Modifier.size(30.dp)); Spacer(Modifier.width(12.dp)); Column { Text(r.title, color = Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text(r.dateTime, color = Ink, fontSize = 18.sp); Text(r.place, color = Ink); Text(if (enabled) "Напоминание будет отправлено" else "Уведомления отключены", color = Color(0xFF4B6475), fontSize = 14.sp) } } } }
+private fun formatReminderDate(date: LocalDateTime): String =
+    date.format(reminderDateFormat) + " • " + date.format(reminderTimeFormat)
+
+@Composable private fun Reminders(
+    modifier: Modifier,
+    reminders: List<Reminder>,
+    loading: Boolean,
+    error: String?,
+    refresh: () -> Unit,
+    add: () -> Unit
+) {
+    val now = LocalDateTime.now()
+    val upcoming = reminders.filter { !it.startsAt.isBefore(now) }.sortedBy { it.startsAt }
+    val past = reminders.filter { it.startsAt.isBefore(now) }.sortedByDescending { it.startsAt }
+    Column(modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.weight(1f), contentPadding = PaddingValues(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (loading) item { CircularProgressIndicator() }
+            if (error != null) {
+                item { NavigatorRow(error, Icons.Default.Refresh, "Попробовать ещё раз", onClick = refresh) }
+            }
+            if (!loading && error == null && upcoming.isEmpty()) {
+                item {
+                    NavigatorRow("Предстоящих записей нет", Icons.Default.CalendarMonth,
+                        "Добавьте визит или другое важное событие.", CardTone.Blue)
+                }
+            }
+            items(upcoming, key = { it.id }) { reminder ->
+                ReminderCard(reminder, highlighted = reminder.id == upcoming.first().id)
+            }
+            if (past.isNotEmpty()) item { NavigatorHeading("Прошедшие записи") }
+            items(past, key = { it.id }) { reminder -> ReminderCard(reminder) }
+        }
+        Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 16.dp, top = 6.dp)) {
+            NavigatorButton("Добавить напоминание", Icons.Default.Add, onClick = add)
+        }
     }
-    if (show) ReminderDialog({ show = false }, { t, p, d, time -> val parsed = LocalDateTime.parse(d + " " + time, DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")); add(Reminder((reminders.maxOfOrNull { it.id } ?: 0) + 1, t, p, d + ", " + time, parsed.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), enabled)); show = false })
 }
-@Composable private fun ReminderDialog(close: () -> Unit, create: (String, String, String, String) -> Unit) {
-    var title by remember { mutableStateOf("") }; var place by remember { mutableStateOf("") }; var date by remember { mutableStateOf("28.11.2026") }; var time by remember { mutableStateOf("10:30") }; var error by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = close, title = { Text("Новая запись", color = Ink, fontSize = 23.sp) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(title, { title = it }, label = { Text("Название") }, singleLine = true); OutlinedTextField(place, { place = it }, label = { Text("Место") }, singleLine = true); OutlinedTextField(date, { date = it }, label = { Text("Дата (ДД.ММ.ГГГГ)") }, singleLine = true); OutlinedTextField(time, { time = it }, label = { Text("Время (ЧЧ:ММ)") }, singleLine = true); if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E)) }
-    }, confirmButton = { Button({ try { if (title.isBlank()) throw IllegalArgumentException("Введите название записи"); LocalDateTime.parse(date + " " + time, DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")); create(title.trim(), place.trim(), date.trim(), time.trim()) } catch (_: DateTimeParseException) { error = "Проверьте дату и время" } catch (e: IllegalArgumentException) { error = e.message ?: "Проверьте данные" } }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Сохранить") } }, dismissButton = { TextButton(close) { Text("Отмена", color = Blue) } })
+
+@Composable private fun ReminderCard(reminder: Reminder, highlighted: Boolean = false) {
+    NavigatorCard(Modifier.fillMaxWidth(), if (highlighted) CardTone.Rose else CardTone.Plain) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.Event, null, tint = Blue, modifier = Modifier.size(28.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(reminder.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(formatReminderDate(reminder.startsAt))
+                if (reminder.place.isNotBlank()) Text(reminder.place)
+                if (reminder.notify) Text("Уведомление включено", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable private fun ReminderDialog(
+    draft: ReminderDraft,
+    close: () -> Unit,
+    create: suspend (String, String, LocalDateTime, Boolean) -> Unit
+) {
+    var title by remember { mutableStateOf(draft.title) }
+    var place by remember { mutableStateOf(draft.place) }
+    var date by remember { mutableStateOf(LocalDate.now().plusDays(1).format(reminderDateFormat)) }
+    var time by remember { mutableStateOf("10:00") }
+    var notify by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (!saving) close() },
+        title = { Text(if (draft.title.isEmpty()) "Новое напоминание" else "Запланировать визит") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field(title, { title = it.take(160) }, "Название", Icons.Default.Edit, enabled = !saving)
+                Field(place, { place = it.take(240) }, "Место", Icons.Default.Place, enabled = !saving)
+                Field(date, { date = it.take(10) }, "Дата", Icons.Default.CalendarMonth,
+                    enabled = !saving, hint = "ДД.ММ.ГГГГ")
+                Field(time, { time = it.take(5) }, "Время", Icons.Default.Schedule,
+                    enabled = !saving, hint = "ЧЧ:ММ")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Прислать уведомление", Modifier.weight(1f))
+                    Switch(notify, { notify = it }, enabled = !saving,
+                        modifier = Modifier.semantics { contentDescription = "Прислать уведомление" })
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = !saving, onClick = {
+                val startsAt = try {
+                    LocalDateTime.parse(date.trim() + " " + time.trim(), reminderInputFormat)
+                } catch (_: DateTimeParseException) {
+                    null
+                }
+                error = when {
+                    title.isBlank() -> "Введите название"
+                    startsAt == null -> "Проверьте дату и время"
+                    !startsAt.isAfter(LocalDateTime.now()) -> "Выберите дату и время в будущем"
+                    else -> null
+                }
+                if (error == null && startsAt != null) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            create(title.trim(), place.trim(), startsAt, notify)
+                            close()
+                        } catch (exception: ApiException) {
+                            error = exception.message
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            }) { Text(if (saving) "Сохраняем…" else "Сохранить") }
+        },
+        dismissButton = { TextButton(close, enabled = !saving) { Text("Отмена") } }
+    )
 }

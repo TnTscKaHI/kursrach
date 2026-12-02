@@ -1,9 +1,24 @@
+import java.util.UUID
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val projectRoot = rootProject.projectDir.toPath().toAbsolutePath().normalize()
+val oneDriveRoots = listOf("OneDrive", "OneDriveConsumer", "OneDriveCommercial")
+    .mapNotNull { providers.environmentVariable(it).orNull?.takeIf(String::isNotBlank) }
+    .map { file(it).toPath().toAbsolutePath().normalize() }
+val inOneDrive = oneDriveRoots.any { projectRoot.startsWith(it) } ||
+    projectRoot.any { it.toString().equals("OneDrive", ignoreCase = true) ||
+        it.toString().startsWith("OneDrive - ", ignoreCase = true) }
+
+if (inOneDrive) {
+    // Keep generated files out of the synced directory so Gradle can replace them between builds.
+    val checkoutId = UUID.nameUUIDFromBytes(projectRoot.toString().toByteArray(Charsets.UTF_8))
+    layout.buildDirectory.set(gradle.gradleUserHomeDir.resolve("silver-navigator-builds/$checkoutId/app"))
 }
 
 android {
